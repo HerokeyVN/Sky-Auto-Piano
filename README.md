@@ -5,6 +5,17 @@
 <img alt="Static Badge" src="https://img.shields.io/badge/platform-Windows_x64-Green"> <img alt="GitHub package.json version" src="https://img.shields.io/github/package-json/v/HerokeyVN/Sky-Auto-Piano"> <img alt="GitHub Downloads (all assets, all releases)" src="https://img.shields.io/github/downloads/HerokeyVN/Sky-Auto-Piano/total"> <img alt="GitHub License" src="https://img.shields.io/github/license/HerokeyVN/Sky-Auto-Piano">
 <br> <br>
 
+## ⚠️ Discontinued - please move to Sky Auto Piano 2
+
+This Electron version of Sky Auto Piano is **no longer maintained and will not receive further updates**.
+
+Development continues with the new native version, **Sky Auto Piano 2**, here:
+**https://github.com/NullVoid780/SkyAutoPianoCpp**
+
+If you are still using this version, update to **v1.3.14** - it offers the upgrade to Sky Auto Piano 2 in one click. The new app imports your library from this version and can remove this version safely afterwards.
+
+Please use the new repository for downloads, updates and support.
+
 ## 📖 Introduction
 
 Sky Auto Piano is an automatic music playing software for the game Sky. It allows players to enjoy music without having to manually control the keyboard.
