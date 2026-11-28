@@ -36,6 +36,14 @@ export class ConfigService {
 			update: {
 				blockUpdate: false,
 			},
+			migration: {
+				promotionDisabled: false,
+				remindLaterUntil: null,
+				manualExePath: null,
+				lastPhase: null,
+				lastVersion: null,
+				lastDigest: null,
+			},
 			appTheme: "dark",
 		};
 
@@ -127,6 +135,14 @@ export class ConfigService {
 	updateKeyboard(partial) {
 		this.config.keyboard = {
 			...this.config.keyboard,
+			...partial,
+		};
+		this.save();
+	}
+
+	updateMigration(partial) {
+		this.config.migration = {
+			...this.config.migration,
 			...partial,
 		};
 		this.save();
