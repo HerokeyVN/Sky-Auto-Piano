@@ -12,3 +12,22 @@ describe("migration prompt legibility", () => {
 		expect(css).toMatch(/#migration-prompt \.update-prompt-content\s*\{[^}]*color:\s*var\(--font-color\)/);
 	});
 });
+
+describe("Sky Auto Piano 2 settings section", () => {
+	it("exposes only the Download & Install action", () => {
+		const html = readAppFile("src/renderer/views/setting.html");
+		expect(html).toContain('id="migration-download-btn"');
+		expect(html).toContain('id="migration-settings-status"');
+		for (const removed of ["migration-check-btn", "migration-open-btn", "migration-locate-btn", "migration-releases-btn"]) {
+			expect(html).not.toContain(removed);
+		}
+	});
+
+	it("wires only the Download & Install button in the settings viewmodel", () => {
+		const viewModel = readAppFile("src/renderer/viewmodels/settingViewModel.js");
+		expect(viewModel).toContain('getElementById("migration-download-btn")');
+		for (const removed of ["migration-check-btn", "migration-open-btn", "migration-locate-btn", "migration-releases-btn"]) {
+			expect(viewModel).not.toContain(removed);
+		}
+	});
+});
