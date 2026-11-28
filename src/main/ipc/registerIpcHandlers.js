@@ -1,6 +1,6 @@
 import fs from "fs";
 import path from "node:path";
-import { ipcMain, dialog } from "electron/main";
+import { ipcMain, dialog, shell } from "electron/main";
 
 /**
  * Register IPC handlers for the main process.
@@ -10,9 +10,64 @@ import { ipcMain, dialog } from "electron/main";
  * @param {import("../services/autoPlayService.js").AutoPlayService} deps.autoPlayService
  * @param {import("../services/updateService.js").UpdateService} deps.updateService
  * @param {import("../services/skySheetStoreService.js").SkySheetStoreService} deps.skySheetStoreService
+ * @param {import("../services/migrationService.js").MigrationService} deps.migrationService
  */
-export function registerIpcHandlers({ windowController, configService, autoPlayService, updateService, skySheetStoreService }) {
+export function registerIpcHandlers({ windowController, configService, autoPlayService, updateService, skySheetStoreService, migrationService }) {
 	const appDirectory = windowController.appDirectory;
+
+	if (migrationService) {
+		const replySnapshot = (event) => {
+			event.reply("migration:snapshot", migrationService.getSnapshot());
+		};
+
+		ipcMain.on("migration:get-snapshot", (event) => replySnapshot(event));
+
+		ipcMain.on("migration:check", async (event) => {
+			await migrationService.checkForRelease();
+			replySnapshot(event);
+		});
+
+		ipcMain.on("migration:download", async (event) => {
+			await migrationService.downloadAndVerify();
+			replySnapshot(event);
+		});
+
+		ipcMain.on("migration:cancel-download", (event) => {
+			migrationService.cancelDownload();
+			replySnapshot(event);
+		});
+
+		ipcMain.on("migration:install", async (event) => {
+			await migrationService.install();
+			replySnapshot(event);
+		});
+
+		ipcMain.on("migration:open-installed", async (event) => {
+			await migrationService.openInstalled();
+			replySnapshot(event);
+		});
+
+		ipcMain.on("migration:dismiss", (event, choice) => {
+			migrationService.dismiss(choice);
+			replySnapshot(event);
+		});
+
+		ipcMain.on("migration:open-releases-page", () => {
+			shell.openExternal("https://github.com/NullVoid780/SkyAutoPianoCpp/releases");
+		});
+
+		ipcMain.on("migration:locate-installed", async (event) => {
+			const result = await dialog.showOpenDialog({
+				title: "Locate SkyAutoPiano.exe (Sky Auto Piano 2)",
+				properties: ["openFile"],
+				filters: [{ name: "Sky Auto Piano 2", extensions: ["exe"] }],
+			});
+			if (!result.canceled && result.filePaths.length > 0) {
+				migrationService.setManualInstalledPath(result.filePaths[0]);
+			}
+			replySnapshot(event);
+		});
+	}
 
 	ipcMain.on("changeSetting", () => {
 		const updatedConfig = configService.reloadFromDisk();

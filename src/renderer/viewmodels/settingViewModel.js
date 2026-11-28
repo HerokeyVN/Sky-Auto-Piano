@@ -939,3 +939,69 @@ document.addEventListener('DOMContentLoaded', () => {
 
 
 
+
+// -------------------------------------
+// SKY AUTO PIANO 2 MIGRATION
+// -------------------------------------
+let migrationSettingsSnapshot = null;
+
+function renderMigrationSettings(snapshot) {
+	const status = document.getElementById("migration-settings-status");
+	if (!status || !snapshot) return;
+	migrationSettingsSnapshot = snapshot;
+	const { phase, release, installed, progress, error } = snapshot;
+	if (installed) {
+		status.textContent = `Sky Auto Piano 2 is installed${installed.version ? ` (v${installed.version})` : ""}: ${installed.exePath}`;
+		return;
+	}
+	switch (phase) {
+		case "checking_release":
+			status.textContent = "Checking for Sky Auto Piano 2...";
+			break;
+		case "available":
+			status.textContent = release && release.digestMissing
+				? `Sky Auto Piano 2 v${release.version} is available, but its release publishes no checksum, so it cannot be installed from here. Use the official releases page instead.`
+				: `Sky Auto Piano 2 v${release ? release.version : ""} is available. The installer is verified with SHA-256 before it runs.`;
+			break;
+		case "downloading":
+			status.textContent = `Downloading the Sky Auto Piano 2 installer... ${progress || 0}%`;
+			break;
+		case "verifying":
+			status.textContent = "Verifying the installer checksum...";
+			break;
+		case "ready_to_install":
+			status.textContent = "The installer is downloaded and verified. Click Download & Install again to start it.";
+			break;
+		case "failed":
+			status.textContent = error ? error.message : "The migration check failed.";
+			break;
+		case "canceled":
+			status.textContent = "Download canceled.";
+			break;
+		default:
+			status.textContent = "Sky Auto Piano 2 is not installed yet.";
+	}
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+	const checkBtn = document.getElementById("migration-check-btn");
+	if (!checkBtn) return;
+	ipcRenderer.send("migration:get-snapshot");
+	checkBtn.addEventListener("click", () => ipcRenderer.send("migration:check"));
+	document.getElementById("migration-download-btn").addEventListener("click", () => {
+		const snapshot = migrationSettingsSnapshot;
+		if (!snapshot || snapshot.phase === "idle" || (snapshot.phase === "failed" && !snapshot.release)) {
+			ipcRenderer.send("migration:check");
+		} else if (snapshot.phase === "ready_to_install") {
+			ipcRenderer.send("migration:install");
+		} else {
+			ipcRenderer.send("migration:download");
+		}
+	});
+	document.getElementById("migration-open-btn").addEventListener("click", () => ipcRenderer.send("migration:open-installed"));
+	document.getElementById("migration-locate-btn").addEventListener("click", () => ipcRenderer.send("migration:locate-installed"));
+	document.getElementById("migration-releases-btn").addEventListener("click", () => ipcRenderer.send("migration:open-releases-page"));
+});
+
+ipcRenderer.on("migration:snapshot", (event, snapshot) => renderMigrationSettings(snapshot));
+ipcRenderer.on("migration-state", (event, snapshot) => renderMigrationSettings(snapshot));

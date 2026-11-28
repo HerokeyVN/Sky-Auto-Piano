@@ -2266,3 +2266,110 @@ function escapeHtml(value) {
 function escapeAttribute(value) {
 	return escapeHtml(value).replaceAll("`", "&#96;");
 }
+
+// -------------------------------------
+// SKY AUTO PIANO 2 MIGRATION PROMPT
+// -------------------------------------
+const migrationPrompt = document.getElementById("migration-prompt");
+const migrationVersion = document.getElementById("migration-version");
+const migrationMessage = document.getElementById("migration-message");
+const migrationStatusText = document.getElementById("migration-status-text");
+const migrationPrimaryBtn = document.getElementById("migration-primary-btn");
+const migrationOpenBtn = document.getElementById("migration-open-btn");
+const migrationCancelBtn = document.getElementById("migration-cancel-btn");
+const migrationLaterBtn = document.getElementById("migration-later-btn");
+const migrationKeepBtn = document.getElementById("migration-keep-btn");
+
+let migrationSnapshot = null;
+
+function renderMigrationPrompt(snapshot) {
+	if (!migrationPrompt || !snapshot) return;
+	migrationSnapshot = snapshot;
+	const { phase, release, installed, progress, error } = snapshot;
+
+	migrationOpenBtn.style.display = installed ? "" : "none";
+	migrationCancelBtn.style.display = phase === "downloading" ? "" : "none";
+	const showDismissButtons = phase === "available" || phase === "idle" || Boolean(installed);
+	migrationLaterBtn.style.display = showDismissButtons ? "" : "none";
+	migrationKeepBtn.style.display = showDismissButtons ? "" : "none";
+
+	if (installed) {
+		migrationVersion.textContent = installed.version ? `Version ${installed.version} is installed` : "Already installed";
+		migrationMessage.textContent = "Sky Auto Piano 2 is already on this PC. Open it to import your library from this version - nothing here will be changed.";
+		migrationPrimaryBtn.style.display = "none";
+		migrationStatusText.textContent = "";
+		return;
+	}
+
+	migrationPrimaryBtn.style.display = "";
+	if (release) {
+		migrationVersion.textContent = `Version ${release.version} is available`;
+	}
+
+	if (phase === "downloading") {
+		migrationPrimaryBtn.textContent = `Downloading... ${progress || 0}%`;
+		migrationPrimaryBtn.disabled = true;
+		migrationStatusText.textContent = "";
+		return;
+	}
+	if (phase === "verifying") {
+		migrationPrimaryBtn.textContent = "Verifying...";
+		migrationPrimaryBtn.disabled = true;
+		return;
+	}
+	migrationPrimaryBtn.disabled = false;
+
+	if (phase === "available") {
+		migrationMessage.textContent = "A new C++ version of Sky Auto Piano is available. Its installer is downloaded from the official GitHub releases and verified with SHA-256 before it runs. This version stays installed.";
+		migrationPrimaryBtn.textContent = "Download & Install";
+		migrationStatusText.textContent = release && release.digestMissing
+			? "This release does not publish a checksum, so it cannot be installed from here. Please use the official releases page from Settings instead."
+			: "";
+	} else if (phase === "ready_to_install") {
+		migrationMessage.textContent = "The installer is downloaded and verified. Starting it will close Sky Auto Piano so the new version can be installed.";
+		migrationPrimaryBtn.textContent = "Install Now";
+		migrationStatusText.textContent = "";
+	} else if (phase === "failed") {
+		migrationPrimaryBtn.textContent = "Try Again";
+		migrationStatusText.textContent = error ? error.message : "Something went wrong.";
+	} else if (phase === "canceled") {
+		migrationPrimaryBtn.textContent = "Download & Install";
+		migrationStatusText.textContent = "Download canceled.";
+	} else {
+		migrationStatusText.textContent = "";
+	}
+}
+
+if (migrationPrompt) {
+	migrationPrimaryBtn.addEventListener("click", () => {
+		if (!migrationSnapshot) return;
+		if (migrationSnapshot.phase === "ready_to_install") {
+			ipcRenderer.send("migration:install");
+		} else if (migrationSnapshot.phase === "failed" && !migrationSnapshot.release) {
+			ipcRenderer.send("migration:check");
+		} else {
+			ipcRenderer.send("migration:download");
+		}
+	});
+	migrationOpenBtn.addEventListener("click", () => ipcRenderer.send("migration:open-installed"));
+	migrationCancelBtn.addEventListener("click", () => ipcRenderer.send("migration:cancel-download"));
+	migrationLaterBtn.addEventListener("click", () => {
+		ipcRenderer.send("migration:dismiss", "later");
+		migrationPrompt.classList.remove("show");
+	});
+	migrationKeepBtn.addEventListener("click", () => {
+		ipcRenderer.send("migration:dismiss", "keep");
+		migrationPrompt.classList.remove("show");
+	});
+}
+
+ipcRenderer.on("migration-prompt", (_, snapshot) => {
+	renderMigrationPrompt(snapshot);
+	if (migrationPrompt) migrationPrompt.classList.add("show");
+});
+
+ipcRenderer.on("migration-state", (_, snapshot) => {
+	if (migrationPrompt && migrationPrompt.classList.contains("show")) {
+		renderMigrationPrompt(snapshot);
+	}
+});

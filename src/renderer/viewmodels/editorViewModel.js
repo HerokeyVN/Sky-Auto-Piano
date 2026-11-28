@@ -629,3 +629,12 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 }); 
+
+// Migration bridge: report unsaved changes to the main process so an
+// installer handoff never force-closes this editor.
+ipcRenderer.on('migration:check-unsaved', (event, data) => {
+	ipcRenderer.send('migration:unsaved-response', {
+		requestId: data?.requestId,
+		unsaved: Boolean(hasUnsavedChanges),
+	});
+});
