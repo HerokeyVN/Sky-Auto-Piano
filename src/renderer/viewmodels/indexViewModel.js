@@ -2285,11 +2285,17 @@ let migrationSnapshot = null;
 function renderMigrationPrompt(snapshot) {
 	if (!migrationPrompt || !snapshot) return;
 	migrationSnapshot = snapshot;
-	const { phase, release, installed, progress, error } = snapshot;
+	const { phase, release, installed, progress, error, installNotice } = snapshot;
 
 	migrationOpenBtn.style.display = installed ? "" : "none";
 	migrationCancelBtn.style.display = phase === "downloading" ? "" : "none";
-	const showDismissButtons = phase === "available" || phase === "idle" || Boolean(installed);
+	const showDismissButtons =
+		phase === "available" ||
+		phase === "idle" ||
+		phase === "ready_to_install" ||
+		phase === "failed" ||
+		phase === "canceled" ||
+		Boolean(installed);
 	migrationLaterBtn.style.display = showDismissButtons ? "" : "none";
 	migrationKeepBtn.style.display = showDismissButtons ? "" : "none";
 
@@ -2317,6 +2323,12 @@ function renderMigrationPrompt(snapshot) {
 		migrationPrimaryBtn.disabled = true;
 		return;
 	}
+	if (phase === "preparing_shutdown" || phase === "launching_installer" || phase === "handoff") {
+		migrationPrimaryBtn.textContent = "Starting installer...";
+		migrationPrimaryBtn.disabled = true;
+		migrationStatusText.textContent = "";
+		return;
+	}
 	migrationPrimaryBtn.disabled = false;
 
 	if (phase === "available") {
@@ -2328,7 +2340,7 @@ function renderMigrationPrompt(snapshot) {
 	} else if (phase === "ready_to_install") {
 		migrationMessage.textContent = "The installer is downloaded and verified. Starting it will close Sky Auto Piano so the new version can be installed.";
 		migrationPrimaryBtn.textContent = "Install Now";
-		migrationStatusText.textContent = "";
+		migrationStatusText.textContent = installNotice || "";
 	} else if (phase === "failed") {
 		migrationPrimaryBtn.textContent = "Try Again";
 		migrationStatusText.textContent = error ? error.message : "Something went wrong.";

@@ -90,14 +90,21 @@ function fetchReturning(releases, assetHandler) {
 }
 
 async function makeReadyService(overrides = {}) {
+	const updateService = overrides.updateService ?? { isUpdating: false };
 	const context = makeService({
 		fetchImpl: fetchReturning([releasePayload()], () => streamResponse([INSTALLER_BYTES])),
 		...overrides,
+		updateService,
 	});
+	// Park the post-download auto-install at the self-update gate while the
+	// fixture stages the installer; each test then drives install() itself.
+	const wasUpdating = updateService.isUpdating;
+	updateService.isUpdating = true;
 	await context.service.checkForRelease();
 	await context.service.downloadAndVerify();
+	updateService.isUpdating = wasUpdating;
 	expect(context.service.getSnapshot().phase).toBe("ready_to_install");
-	return context;
+	return { ...context, updateService };
 }
 
 describe("version helpers", () => {
@@ -187,11 +194,12 @@ describe("checkForRelease", () => {
 });
 
 describe("downloadAndVerify", () => {
-	it("verifies a valid download and never executes it without an install action", async () => {
+	it("stages a verified download and launches nothing while a gate blocks the automatic install", async () => {
 		const { service, stagingDir, calls } = await makeReadyService();
 		const staged = path.join(stagingDir, "SkyAutoPiano-2.0.1-setup.exe");
 		expect(fs.existsSync(staged)).toBe(true);
 		expect(fs.readFileSync(staged).equals(INSTALLER_BYTES)).toBe(true);
+		expect(service.getSnapshot().installNotice).toBeTruthy();
 		expect(calls.spawned).toHaveLength(0);
 		expect(calls.shutdowns).toBe(0);
 	});
@@ -215,7 +223,7 @@ describe("downloadAndVerify", () => {
 
 	it("rejects a digest mismatch and removes the file", async () => {
 		const wrongDigest = sha256(Buffer.from("different bytes"));
-		const { service, stagingDir } = makeService({
+		const { service, stagingDir, calls } = makeService({
 			fetchImpl: fetchReturning(
 				[releasePayload({ digest: `sha256:${wrongDigest}` })],
 				() => streamResponse([INSTALLER_BYTES]),
@@ -227,6 +235,8 @@ describe("downloadAndVerify", () => {
 		expect(snapshot.error.code).toBe("digest_mismatch");
 		expect(fs.existsSync(path.join(stagingDir, "SkyAutoPiano-2.0.1-setup.exe"))).toBe(false);
 		expect(fs.readdirSync(stagingDir).filter((name) => name.endsWith(".part"))).toHaveLength(0);
+		expect(calls.spawned).toHaveLength(0);
+		expect(calls.shutdowns).toBe(0);
 	});
 
 	it("rejects a truncated download", async () => {
@@ -369,6 +379,58 @@ describe("install handoff", () => {
 		expect(snapshot.error.code).toBe("staged_invalid");
 		expect(calls.spawned).toHaveLength(0);
 		expect(calls.shutdowns).toBe(0);
+	});
+});
+
+describe("auto-install after a verified download", () => {
+	it("launches the verified installer automatically, without a second action", async () => {
+		const { service, stagingDir, calls } = makeService({
+			fetchImpl: fetchReturning([releasePayload()], () => streamResponse([INSTALLER_BYTES])),
+		});
+		await service.checkForRelease();
+		const snapshot = await service.downloadAndVerify();
+		expect(snapshot.phase).toBe("handoff");
+		expect(calls.spawned).toEqual([
+			{ exePath: path.join(stagingDir, "SkyAutoPiano-2.0.1-setup.exe"), args: [] },
+		]);
+		expect(calls.shutdowns).toBe(1);
+	});
+
+	it("stays ready with the reason shown when the editor has unsaved changes, and the manual install still works", async () => {
+		let unsaved = true;
+		const { service, calls } = makeService({
+			fetchImpl: fetchReturning([releasePayload()], () => streamResponse([INSTALLER_BYTES])),
+			hasUnsavedEditorChanges: async () => unsaved,
+		});
+		await service.checkForRelease();
+		const blocked = await service.downloadAndVerify();
+		expect(blocked.phase).toBe("ready_to_install");
+		expect(blocked.installNotice).toMatch(/unsaved changes/i);
+		expect(calls.spawned).toHaveLength(0);
+		expect(calls.shutdowns).toBe(0);
+		unsaved = false;
+		const launched = await service.install();
+		expect(launched.phase).toBe("handoff");
+		expect(calls.spawned).toHaveLength(1);
+		expect(calls.shutdowns).toBe(1);
+	});
+
+	it("stays ready with the reason shown while the v1 self-update runs, and the manual install still works", async () => {
+		const updateService = { isUpdating: true };
+		const { service, calls } = makeService({
+			fetchImpl: fetchReturning([releasePayload()], () => streamResponse([INSTALLER_BYTES])),
+			updateService,
+		});
+		await service.checkForRelease();
+		const blocked = await service.downloadAndVerify();
+		expect(blocked.phase).toBe("ready_to_install");
+		expect(blocked.installNotice).toMatch(/update is already running/i);
+		expect(calls.spawned).toHaveLength(0);
+		expect(calls.shutdowns).toBe(0);
+		updateService.isUpdating = false;
+		const launched = await service.install();
+		expect(launched.phase).toBe("handoff");
+		expect(calls.spawned).toHaveLength(1);
 	});
 });
 

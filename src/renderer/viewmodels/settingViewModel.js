@@ -949,8 +949,10 @@ function renderMigrationSettings(snapshot) {
 	const status = document.getElementById("migration-settings-status");
 	if (!status || !snapshot) return;
 	migrationSettingsSnapshot = snapshot;
-	const { phase, release, installed, progress, error } = snapshot;
+	const { phase, release, installed, progress, error, installNotice } = snapshot;
+	const downloadBtn = document.getElementById("migration-download-btn");
 	if (installed) {
+		if (downloadBtn) downloadBtn.disabled = true;
 		status.textContent = `Sky Auto Piano 2 is installed${installed.version ? ` (v${installed.version})` : ""}: ${installed.exePath}`;
 		return;
 	}
@@ -970,7 +972,7 @@ function renderMigrationSettings(snapshot) {
 			status.textContent = "Verifying the installer checksum...";
 			break;
 		case "ready_to_install":
-			status.textContent = "The installer is downloaded and verified. Click Download & Install again to start it.";
+			status.textContent = installNotice || "The installer is downloaded and verified and starts automatically. If it does not, click Download & Install to start it.";
 			break;
 		case "failed":
 			status.textContent = error ? error.message : "The migration check failed.";
@@ -981,14 +983,17 @@ function renderMigrationSettings(snapshot) {
 		default:
 			status.textContent = "Sky Auto Piano 2 is not installed yet.";
 	}
+	if (downloadBtn) {
+		const busy = ["checking_release", "downloading", "verifying", "preparing_shutdown", "launching_installer", "handoff"].includes(phase);
+		downloadBtn.disabled = busy || Boolean(release && release.digestMissing);
+	}
 }
 
 document.addEventListener('DOMContentLoaded', () => {
-	const checkBtn = document.getElementById("migration-check-btn");
-	if (!checkBtn) return;
+	const downloadBtn = document.getElementById("migration-download-btn");
+	if (!downloadBtn) return;
 	ipcRenderer.send("migration:get-snapshot");
-	checkBtn.addEventListener("click", () => ipcRenderer.send("migration:check"));
-	document.getElementById("migration-download-btn").addEventListener("click", () => {
+	downloadBtn.addEventListener("click", () => {
 		const snapshot = migrationSettingsSnapshot;
 		if (!snapshot || snapshot.phase === "idle" || (snapshot.phase === "failed" && !snapshot.release)) {
 			ipcRenderer.send("migration:check");
@@ -998,9 +1003,6 @@ document.addEventListener('DOMContentLoaded', () => {
 			ipcRenderer.send("migration:download");
 		}
 	});
-	document.getElementById("migration-open-btn").addEventListener("click", () => ipcRenderer.send("migration:open-installed"));
-	document.getElementById("migration-locate-btn").addEventListener("click", () => ipcRenderer.send("migration:locate-installed"));
-	document.getElementById("migration-releases-btn").addEventListener("click", () => ipcRenderer.send("migration:open-releases-page"));
 });
 
 ipcRenderer.on("migration:snapshot", (event, snapshot) => renderMigrationSettings(snapshot));

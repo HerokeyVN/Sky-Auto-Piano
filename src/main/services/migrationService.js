@@ -20,8 +20,11 @@ import { execFile, spawn } from "node:child_process";
  *   published in the GitHub release asset metadata. No digest, no run.
  * - Downloads are staged as `.part` files and renamed only after every
  *   check passes. Partial or failed files are never executed.
- * - The installer is launched only on an explicit user action, never
- *   automatically after a download.
+ * - The installer is launched from an explicit user action: the
+ *   "Download & Install" click. Once that download completes and its
+ *   SHA-256 verification passes, the launch follows automatically
+ *   through the same gated path; a failed verification never
+ *   launches anything.
  * - Electron quits only after the installer process was created
  *   successfully, and never while an editor reports unsaved changes or
  *   while the v1 self-update is running.
@@ -302,6 +305,7 @@ export class MigrationService {
 		this.stagedPath = null;
 		this.activeDownload = null;
 		this.launchInFlight = false;
+		this.installNotice = null;
 	}
 
 	// ---------------------------------------------------------------
@@ -337,6 +341,7 @@ export class MigrationService {
 				: null,
 			progress: this.progress,
 			error: this.error,
+			installNotice: this.installNotice,
 			installed: this.installed,
 			promotionDisabled: Boolean(this.getPrefs().promotionDisabled),
 			releasesPageUrl: CPP_RELEASES_PAGE_URL,
@@ -346,6 +351,7 @@ export class MigrationService {
 	#setPhase(phase, error = null) {
 		this.phase = phase;
 		this.error = error;
+		if (phase !== "ready_to_install") this.installNotice = null;
 		if (phase !== "downloading") this.progress = phase === "ready_to_install" || phase === "handoff" ? 100 : this.progress;
 		this.setPrefs({ lastPhase: phase, lastVersion: this.release?.version ?? this.getPrefs().lastVersion ?? null });
 		this.onStateChange(this.getSnapshot());
@@ -602,7 +608,10 @@ export class MigrationService {
 			this.stagedPath = finalPath;
 			this.setPrefs({ lastDigest: asset.digest });
 			this.#setPhase("ready_to_install");
-			return this.getSnapshot();
+			// The Download & Install click is the user's explicit go-ahead:
+			// a verified download proceeds to the launch without a second
+			// click. Gate blocks are reported, never forced.
+			return this.#autoInstall();
 		} catch (error) {
 			try { if (fs.existsSync(partPath)) fs.unlinkSync(partPath); } catch { /* best effort */ }
 			if (this.phase === "canceled" || error?.code === "canceled") {
@@ -626,6 +635,32 @@ export class MigrationService {
 		this.#setPhase("canceled", null);
 		this.activeDownload.controller.abort();
 		return this.getSnapshot();
+	}
+
+	/**
+	 * Automatic launch attempt right after a user-requested download has
+	 * been verified. Mirrors the gates of install() without failing the
+	 * phase when one blocks: the service stays in ready_to_install, the
+	 * reason is exposed as installNotice for the UI, and the manual
+	 * install action remains available. The staged file is re-verified
+	 * inside install() before anything is executed.
+	 */
+	async #autoInstall() {
+		if (this.updateService?.isUpdating) {
+			this.installNotice =
+				"A Sky Auto Piano update is already running. Finish it, then start the installation.";
+			this.onStateChange(this.getSnapshot());
+			return this.getSnapshot();
+		}
+		const unsaved = await this.hasUnsavedEditorChanges().catch(() => true);
+		if (unsaved) {
+			this.installNotice =
+				"The sheet editor has unsaved changes. Save or discard them in the editor, then start the installation.";
+			this.onStateChange(this.getSnapshot());
+			return this.getSnapshot();
+		}
+		this.installNotice = null;
+		return this.install();
 	}
 
 	// ---------------------------------------------------------------

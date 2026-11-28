@@ -2327,6 +2327,42 @@ body.dark-mode .playlist-card {
     backdrop-filter: blur(8px);
 }
 
+/* Migration prompt: its message/status lines are bare <p> elements, unlike
+   the original prompt whose body text is colored via .changelog-content.
+   Without an explicit color they fall back to the default black and are
+   unreadable on the dark theme, so pin the migration modal to the theme
+   text color. */
+#migration-prompt .update-prompt-content {
+    color: var(--font-color);
+}
+
+#migration-prompt .update-btn {
+    color: var(--font-color);
+}
+
+#migration-prompt .update-btn.primary {
+    background: var(--font-color);
+    color: var(--background-color);
+}
+
+#migration-message,
+#migration-status-text {
+    color: var(--font-color);
+    font-size: 0.95em;
+    line-height: 1.6;
+    margin: 8px 0;
+    text-align: center;
+}
+
+#migration-status-text {
+    font-size: 0.9em;
+    opacity: 0.85;
+}
+
+#migration-status-text:empty {
+    display: none;
+}
+
 /* -------------------------------------
    PLAYLISTS
    ------------------------------------- */
