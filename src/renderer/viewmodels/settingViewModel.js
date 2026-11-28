@@ -949,7 +949,7 @@ function renderMigrationSettings(snapshot) {
 	const status = document.getElementById("migration-settings-status");
 	if (!status || !snapshot) return;
 	migrationSettingsSnapshot = snapshot;
-	const { phase, release, installed, progress, error } = snapshot;
+	const { phase, release, installed, progress, error, installNotice } = snapshot;
 	if (installed) {
 		status.textContent = `Sky Auto Piano 2 is installed${installed.version ? ` (v${installed.version})` : ""}: ${installed.exePath}`;
 		return;
@@ -970,7 +970,7 @@ function renderMigrationSettings(snapshot) {
 			status.textContent = "Verifying the installer checksum...";
 			break;
 		case "ready_to_install":
-			status.textContent = "The installer is downloaded and verified. Click Download & Install again to start it.";
+			status.textContent = installNotice || "The installer is downloaded and verified and starts automatically. If it does not, click Download & Install to start it.";
 			break;
 		case "failed":
 			status.textContent = error ? error.message : "The migration check failed.";
