@@ -2289,7 +2289,13 @@ function renderMigrationPrompt(snapshot) {
 
 	migrationOpenBtn.style.display = installed ? "" : "none";
 	migrationCancelBtn.style.display = phase === "downloading" ? "" : "none";
-	const showDismissButtons = phase === "available" || phase === "idle" || Boolean(installed);
+	const showDismissButtons =
+		phase === "available" ||
+		phase === "idle" ||
+		phase === "ready_to_install" ||
+		phase === "failed" ||
+		phase === "canceled" ||
+		Boolean(installed);
 	migrationLaterBtn.style.display = showDismissButtons ? "" : "none";
 	migrationKeepBtn.style.display = showDismissButtons ? "" : "none";
 
